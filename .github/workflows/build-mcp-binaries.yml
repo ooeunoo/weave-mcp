@@ -1,0 +1,83 @@
+name: Build MCP Binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      tool_name:
+        description: 'MCP Tool name to build (e.g., Airbnb, Notion)'
+        required: true
+        type: string
+      mcp_path:
+        description: 'Relative path to MCP server (e.g., mcp/airbnb)'
+        required: true
+        type: string
+      entry_point:
+        description: 'Entry point file (e.g., server.py)'
+        required: true
+        default: 'server.py'
+        type: string
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            output_name: ${{ inputs.tool_name }}_linux
+          - os: windows-latest
+            platform: windows
+            output_name: ${{ inputs.tool_name }}_windows.exe
+          - os: macos-latest
+            platform: macos
+            output_name: ${{ inputs.tool_name }}_macos
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          cd ${{ inputs.mcp_path }}
+          if [ -f "requirements.txt" ]; then
+            pip install -r requirements.txt
+          elif [ -f "pyproject.toml" ]; then
+            pip install .
+          fi
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        shell: bash
+        run: |
+          cd ${{ inputs.mcp_path }}
+          pyinstaller --onefile --name=${{ matrix.output_name }} --hidden-import=fastmcp --hidden-import=mcp --hidden-import=mcp.server --hidden-import=mcp.server.stdio --hidden-import=httpx --hidden-import=pydantic --hidden-import=anyio ${{ inputs.entry_point }}
+
+      - name: Rename output (sanitize)
+        shell: bash
+        run: |
+          cd ${{ inputs.mcp_path }}/dist
+          TOOL_NAME=$(echo "${{ inputs.tool_name }}" | tr ' ' '_' | tr '/' '_' | tr -d '@')
+          if [ "${{ matrix.platform }}" = "windows" ]; then
+            EXPECTED="${TOOL_NAME}_windows.exe"
+          else
+            EXPECTED="${TOOL_NAME}_${{ matrix.platform }}"
+          fi
+          # PyInstaller output name과 기대 이름이 다를 경우 변경
+          if [ "${{ matrix.output_name }}" != "$EXPECTED" ]; then
+            mv "${{ matrix.output_name }}" "$EXPECTED" || true
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-binary
+          path: ${{ inputs.mcp_path }}/dist/*
+          retention-days: 7

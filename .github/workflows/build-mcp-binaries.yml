@@ -16,11 +16,30 @@ on:
         required: true
         default: 'server.py'
         type: string
+      build_macos:
+        description: 'Build for macOS'
+        required: false
+        default: 'true'
+        type: string
+      build_linux:
+        description: 'Build for Linux'
+        required: false
+        default: 'true'
+        type: string
+      build_windows:
+        description: 'Build for Windows'
+        required: false
+        default: 'true'
+        type: string
 
 jobs:
   build:
     name: Build on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    if: |
+      (matrix.platform == 'linux' && inputs.build_linux == 'true') ||
+      (matrix.platform == 'windows' && inputs.build_windows == 'true') ||
+      (matrix.platform == 'macos' && inputs.build_macos == 'true')
     strategy:
       matrix:
         include:
